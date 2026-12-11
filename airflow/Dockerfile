@@ -1,5 +1,7 @@
 FROM apache/airflow:3.4.0
 
+LABEL org.opencontainers.image.source=https://github.com/janexu2003/Walmart-CDC-Data-Engineer-Project
+
 USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends gcc \
