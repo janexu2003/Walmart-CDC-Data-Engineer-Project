@@ -1,0 +1,13 @@
+# Keep secrets, logs and build output out of the image.
+.env
+.env.*
+!.env.cdc.example
+logs/
+**/__pycache__/
+**/*.pyc
+walmart_project/target/
+walmart_project/logs/
+walmart_project/dbt_packages/
+walmart_project/.user.yml
+source_db/
+tests/

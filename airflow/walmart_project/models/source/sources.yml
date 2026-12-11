@@ -1,0 +1,13 @@
+sources:
+  - name: walmart_databricks
+    # No "database:" here on purpose: dbt uses the catalog from the profile
+    # (DATABRICKS_CATALOG), so the same code reads walmart_cdc, walmart_cdc_qa or walmart_cdc_prod.
+    schema: bronze
+    tables:
+      # Debezium change log: one row per INSERT/UPDATE/DELETE (written by cdc_bronze.py)
+      - name: cdc_events
+        config:
+          loaded_at_field: _ingested_at
+          freshness:
+            warn_after: {count: 24, period: hour}
+            error_after: {count: 48, period: hour}

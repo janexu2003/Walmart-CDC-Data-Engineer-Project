@@ -1,0 +1,79 @@
+# CDC add-on for the Airflow stack.
+# Start everything with:
+#   docker compose -f docker-compose.yaml -f docker-compose.cdc.yaml up -d
+#
+# source-postgres : the Walmart OLTP database (logical replication enabled)
+# debezium        : reads Postgres's WAL and sends every change to Azure Event Hubs
+
+services:
+  source-postgres:
+    image: postgres:16
+    container_name: walmart-source-postgres
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=4
+      - -c
+      - max_wal_senders=4
+    environment:
+      POSTGRES_DB: walmart
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SOURCE_PG_PASSWORD}
+    ports:
+      - "5433:5432"          # 5433 on your Mac, so it doesn't clash with Airflow's own Postgres
+    volumes:
+      - source-pg-data:/var/lib/postgresql/data
+      - ./source_db/init_source.sql:/docker-entrypoint-initdb.d/01_init_source.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d walmart"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  debezium:
+    image: quay.io/debezium/server:3.0
+    container_name: walmart-debezium
+    depends_on:
+      source-postgres:
+        condition: service_healthy
+    environment:
+      # --- sink: Azure Event Hubs (native AMQP sink) ---
+      DEBEZIUM_SINK_TYPE: eventhubs
+      DEBEZIUM_SINK_EVENTHUBS_CONNECTIONSTRING: ${EVENTHUBS_CONNECTION_STRING}
+      DEBEZIUM_SINK_EVENTHUBS_HUBNAME: ${EVENTHUBS_NAME}
+
+      # --- source: Postgres ---
+      DEBEZIUM_SOURCE_CONNECTOR_CLASS: io.debezium.connector.postgresql.PostgresConnector
+      DEBEZIUM_SOURCE_DATABASE_HOSTNAME: source-postgres
+      DEBEZIUM_SOURCE_DATABASE_PORT: "5432"
+      DEBEZIUM_SOURCE_DATABASE_USER: postgres
+      DEBEZIUM_SOURCE_DATABASE_PASSWORD: ${SOURCE_PG_PASSWORD}
+      DEBEZIUM_SOURCE_DATABASE_DBNAME: walmart
+      # Logical name stamped on every event (source.name). CI sets a unique value
+      # per run (e.g. qa_123456) so the QA job only reads that run's events.
+      DEBEZIUM_SOURCE_TOPIC_PREFIX: ${DEBEZIUM_TOPIC_PREFIX:-walmart}
+      DEBEZIUM_SOURCE_PLUGIN_NAME: pgoutput
+      DEBEZIUM_SOURCE_PUBLICATION_AUTOCREATE_MODE: filtered
+      DEBEZIUM_SOURCE_SCHEMA_INCLUDE_LIST: raw
+      DEBEZIUM_SOURCE_TABLE_INCLUDE_LIST: raw.customers,raw.stores,raw.products,raw.employees,raw.orders,raw.order_items
+      DEBEZIUM_SOURCE_SNAPSHOT_MODE: initial           # first start: send every existing row (op = "r")
+      DEBEZIUM_SOURCE_DECIMAL_HANDLING_MODE: string    # NUMERIC as "12.50", not base64 bytes
+      DEBEZIUM_SOURCE_TOMBSTONES_ON_DELETE: "false"    # no extra empty message after each delete
+      DEBEZIUM_SOURCE_OFFSET_STORAGE_FILE_FILENAME: data/offsets.dat
+      DEBEZIUM_SOURCE_OFFSET_FLUSH_INTERVAL_MS: "0"
+
+      # --- message format: plain JSON envelope {before, after, source, op, ts_ms} ---
+      DEBEZIUM_FORMAT_KEY: json
+      DEBEZIUM_FORMAT_VALUE: json
+      DEBEZIUM_FORMAT_KEY_SCHEMAS_ENABLE: "false"
+      DEBEZIUM_FORMAT_VALUE_SCHEMAS_ENABLE: "false"
+      QUARKUS_LOG_CONSOLE_JSON: "false"
+    volumes:
+      - debezium-data:/debezium/data      # remembers how far it has read the WAL
+    restart: unless-stopped
+
+volumes:
+  source-pg-data:
+  debezium-data:

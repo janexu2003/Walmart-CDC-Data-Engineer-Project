@@ -1,0 +1,16 @@
+# No secrets in this file: every value comes from environment variables, so it
+# is safe to commit. Locally they come from airflow/.env (Docker passes it into
+# the Airflow containers); in GitHub Actions they come from repository secrets.
+#
+# DATABRICKS_CATALOG picks the environment: walmart_cdc (dev), walmart_cdc_qa, walmart_cdc_prod.
+walmart_project:
+  target: dev
+  outputs:
+    dev:
+      type: databricks
+      catalog: "{{ env_var('DATABRICKS_CATALOG', 'walmart_cdc') }}"
+      schema: dbt_schema
+      host: "{{ env_var('DATABRICKS_HOST') | replace('https://', '') | replace('/', '') }}"
+      http_path: "{{ env_var('DATABRICKS_HTTP_PATH') }}"
+      token: "{{ env_var('DATABRICKS_TOKEN') }}"
+      threads: 4

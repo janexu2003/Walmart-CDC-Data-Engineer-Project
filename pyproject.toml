@@ -1,0 +1,15 @@
+[project]
+name = "walmart-data-engineer-project"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "airflow-operators>=0.11.0",
+    "apache-airflow>=3.4.0",
+    "databricks-sdk>=0.47.0",
+    "dbt-core>=1.12.8",
+    "dbt-databricks>=1.10.9",
+    "psycopg2-binary>=2.9.13",
+    "python-dotenv>=1.2.4",
+]

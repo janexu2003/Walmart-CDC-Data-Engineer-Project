@@ -1,0 +1,5 @@
+# Small set of packages the CI runner itself needs (the Airflow image has its own).
+databricks-sdk==0.47.0
+psycopg2-binary==2.9.13
+python-dotenv
+ruff

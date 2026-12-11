@@ -1,0 +1,91 @@
+# Databricks Asset Bundle: declares the CDC bronze job once and deploys it to
+# each environment. Replaces setup_databricks_job.py in CI/CD.
+#
+#   databricks bundle validate -t qa
+#   databricks bundle deploy   -t qa      # creates/updates job "walmart_cdc_bronze_qa"
+#
+# The CLI reads DATABRICKS_HOST (https://adb-....azuredatabricks.net) and
+# DATABRICKS_TOKEN from the environment.
+#
+# Prerequisite in the workspace (created once by setup_databricks_job.py):
+#   secret scope "walmart" with key "eventhubs_conn" (Event Hubs connection string)
+
+bundle:
+  name: walmart_cdc
+
+# Only the notebook needs to be uploaded; skip everything else in airflow/.
+sync:
+  exclude:
+    - "dags/**"
+    - "config/**"
+    - "plugins/**"
+    - "logs/**"
+    - "walmart_project/**"
+    - "source_db/**"
+    - "tests/**"
+    - "*.yaml"
+    - "Dockerfile"
+    - "requirements.txt"
+    - "env.example"
+    - ".env*"
+    - "setup_databricks_job.py"
+    - "ingest_bronze.py"
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment
+    default: walmart_cdc
+  eh_namespace:
+    description: Event Hubs namespace (without .servicebus.windows.net)
+    default: walmart-cdc-ns
+  eh_name:
+    description: Event hub (Kafka topic) this environment reads
+    default: walmart-cdc
+
+resources:
+  jobs:
+    cdc_bronze:
+      name: walmart_cdc_bronze_${bundle.target}
+      max_concurrent_runs: 1
+      job_clusters:
+        - job_cluster_key: single_node
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2      # 4 cores: fits a 4-vCPU quota
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*]"
+            custom_tags:
+              ResourceClass: SingleNode
+      tasks:
+        - task_key: ingest_bronze
+          job_cluster_key: single_node
+          max_retries: 1
+          timeout_seconds: 3600
+          notebook_task:
+            notebook_path: ./cdc_bronze.py
+            base_parameters:
+              eh_namespace: ${var.eh_namespace}
+              eh_name: ${var.eh_name}
+              catalog: ${var.catalog}
+              target_schema: bronze
+              secret_scope: walmart
+              eh_secret_key: eventhubs_conn
+              source_name: ""
+
+targets:
+  dev:
+    default: true
+    variables:
+      catalog: walmart_cdc
+      eh_name: walmart-cdc
+  qa:
+    variables:
+      catalog: walmart_cdc_qa
+      eh_name: walmart-cdc-qa
+  prod:
+    variables:
+      catalog: walmart_cdc_prod
+      eh_name: walmart-cdc-prod
