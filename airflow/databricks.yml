@@ -41,27 +41,31 @@ variables:
   eh_name:
     description: Event hub (Kafka topic) this environment reads
     default: walmart-cdc
+  cluster_id:
+    description: Existing all-purpose cluster the job runs on
+    default: 1203-052443-1tpo5hnm
 
 resources:
   jobs:
     cdc_bronze:
       name: walmart_cdc_bronze_${bundle.target}
       max_concurrent_runs: 1
-      job_clusters:
-        - job_cluster_key: single_node
-          new_cluster:
-            spark_version: 15.4.x-scala2.12
-            node_type_id: Standard_DS3_v2      # 4 cores: fits a 4-vCPU quota
-            num_workers: 0
-            data_security_mode: SINGLE_USER
-            spark_conf:
-              spark.databricks.cluster.profile: singleNode
-              spark.master: "local[*]"
-            custom_tags:
-              ResourceClass: SingleNode
+      # job_clusters:
+      #   - job_cluster_key: single_node
+      #     new_cluster:
+      #       spark_version: 15.4.x-scala2.12
+      #       node_type_id: Standard_DS3_v2      # 4 cores: fits a 4-vCPU quota
+      #       num_workers: 0
+      #       data_security_mode: SINGLE_USER
+      #       spark_conf:
+      #         spark.databricks.cluster.profile: singleNode
+      #         spark.master: "local[*]"
+      #       custom_tags:
+      #         ResourceClass: SingleNode
       tasks:
         - task_key: ingest_bronze
-          job_cluster_key: single_node
+          #job_cluster_key: single_node
+          existing_cluster_id: ${var.cluster_id}
           max_retries: 1
           timeout_seconds: 3600
           notebook_task:
